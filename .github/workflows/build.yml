@@ -1,0 +1,49 @@
+# Rebuilds the dataset, runs the notebook and saves the charts whenever the
+# code changes, so the results in the repo always match the code.
+name: Build data and analysis
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "data/generate_data.py"
+      - "sql/**"
+      - "src/**"
+      - "notebooks/customer_analytics.ipynb"
+      - "requirements.txt"
+      - ".github/workflows/build.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Generate data and build the SQLite database
+        run: python data/generate_data.py
+
+      - name: Run the notebook
+        run: |
+          cd notebooks
+          jupyter nbconvert --to notebook --execute --inplace customer_analytics.ipynb
+
+      - name: Save results to the repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/raw notebooks/customer_analytics.ipynb reports/figures
+          git diff --cached --quiet || git commit -m "Update data, notebook results and charts"
+          git push
